@@ -68,31 +68,45 @@ async function ensureDefaultAdmin(): Promise<void> {
     }
   );
 }
-
 // Barcha foydalanuvchilar uchun faol reklama banneri
 app.get("/api/promo-banner", async (_req, res) => {
   try {
-    const doc = await PromoBanner.findOne({ key: "global" }).lean();
-    if (!doc || !(doc as any).enabled) {
-      res.json({ banner: null });
+    const activeBanners = await PromoBanner.find({ enabled: true })
+      .sort({ order: 1, createdAt: -1 })
+      .lean();
+
+    const first = activeBanners[0] as any;
+    if (!first) {
+      res.json({ banner: null, banners: [] });
       return;
     }
 
-    const rawMediaType = String((doc as any).mediaType || "none").toLowerCase();
-    const mediaType =
-      rawMediaType === "image" || rawMediaType === "video" ? rawMediaType : "none";
+    const formatBanner = (doc: any) => {
+      const rawMediaType = String(doc.mediaType || "none").toLowerCase();
+      const mediaType =
+        rawMediaType === "image" || rawMediaType === "gif" || rawMediaType === "video"
+          ? rawMediaType
+          : "none";
+
+      return {
+        _id: String(doc._id),
+        enabled: Boolean(doc.enabled),
+        badge: String(doc.badge || ""),
+        title: String(doc.title || ""),
+        description: String(doc.description || ""),
+        ctaText: String(doc.ctaText || ""),
+        ctaUrl: String(doc.ctaUrl || ""),
+        mediaType,
+        mediaUrl: String(doc.mediaUrl || ""),
+        order: Number(doc.order ?? 0),
+      };
+    };
+
+    const formattedList = activeBanners.map(formatBanner);
 
     res.json({
-      banner: {
-        enabled: Boolean((doc as any).enabled),
-        badge: String((doc as any).badge || ""),
-        title: String((doc as any).title || ""),
-        description: String((doc as any).description || ""),
-        ctaText: String((doc as any).ctaText || ""),
-        ctaUrl: String((doc as any).ctaUrl || ""),
-        mediaType,
-        mediaUrl: String((doc as any).mediaUrl || ""),
-      },
+      banner: formattedList[0],
+      banners: formattedList,
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || "Bannerni yuklashda xatolik" });
